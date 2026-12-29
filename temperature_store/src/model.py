@@ -1,4 +1,5 @@
 import typing
+from datetime import date
 
 from pydantic import BaseModel, Field, validator
 
@@ -22,6 +23,15 @@ class DayThempSet(BaseModel):
 
 class Temperature(BaseModel):
     temperature: float = Field(default=0.0)
+    start_date: typing.Optional[date] = None
+    end_date: typing.Optional[date] = None
+
+    @validator('end_date')
+    def check_end_date(cls, value, values):
+        start = values.get('start_date')
+        if start is not None and value is not None and value < start:
+            raise ValueError('Return date must be on or after departure date')
+        return value
 
 
 class RoomThempSet(BaseModel):

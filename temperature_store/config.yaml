@@ -1,6 +1,6 @@
 name: "Temperature store"
 description: "Add-on for store and update temperature schedule!"
-version: "1.0.5"
+version: "1.0.6"
 slug: "temperature_store"
 init: false
 arch:
@@ -9,7 +9,7 @@ arch:
   - armhf
   - armv7
   - i386
-startup: before
+startup: services
 ports:
   5000/tcp: 5000
 map:

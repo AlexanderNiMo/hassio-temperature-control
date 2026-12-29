@@ -1,98 +1,3 @@
-
-console.log('read file temp_card');
-
-
-class ContentCardExample extends HTMLElement {
-
-  setConfig(config) {
-    if (!config.config) {
-      throw new Error('You need to define a config');
-    }
-    this.config = config;
-  }
-
-  set hass(hass) {
-    console.log('set_hass temp_card');
-
-    this._hass = hass
-
-    if (!this.card) {
-      this.render_card();
-    }
-
-  }
-
-  render_card(){
-      this.api = new TemperatureAPI(this.config.config.api_host);
-      this.card = document.createElement('ha-card');
-      this.card.header = 'Настройки расписания температуры';
-
-      let room_list_label = document.createElement('label');
-      room_list_label.innerHTML = 'Выберите помещение:'
-      let room_list = document.createElement('select');
-      room_list.title = 'Room';
-      room_list.addEventListener('change', this.update_current_room.bind(this));
-      let rooms = this.api.get_rooms();
-      for (let room of rooms){
-        let val = document.createElement('option');
-        val.value = room;
-        val.innerHTML = room;
-        room_list.add(val);
-      }
-      room_list_label.appendChild(room_list);
-      this.card.appendChild(room_list_label);
-
-      this.current_room = '';
-      if (rooms.length>0){
-        this.current_room = rooms[0];
-      }
-
-      this.border = document.createElement('hr');
-      this.card.appendChild(this.border);
-      this.render_room_info();
-
-      let save_button = document.createElement('button');
-      save_button.style.padding = '0 16px 16px';
-      save_button.innerHTML = "Save";
-      save_button.addEventListener("click", this.save_data.bind(this));
-      this.card.appendChild(save_button);
-
-      this.appendChild(this.card);
-  }
-
-  render_room_info(){
-      if (this.current_room === ''){
-          return
-      }
-      if (this.room_el){
-          this.card.removeChild(this.room_el);
-      }
-      this.room_el = this.current_info.render();
-      this.card.insertBefore(this.room_el, this.border);
-  }
-
-  update_current_room(event){
-      this.current_room = event.target.value;
-      this.render_room_info();
-  }
-
-  get current_info(){
-      let room_data = this.api.get_room_info(this.current_room);
-      this.room_info = room_info_from_json_data(room_data);
-      return this.room_info;
-  }
-
-  save_data(){
-    this.api.update_room_info(this.current_room, this.room_info);
-  }
-
-  getCardSize() {
-    console.log('getCardSize temp_card');
-    return 30;
-  }
-}
-
-
 class TemperatureAPI{
 
     constructor(api_host) {
@@ -132,178 +37,205 @@ class TemperatureAPI{
         xmlHttp.open( "POST", theUrl, false ); // false for synchronous request
         xmlHttp.setRequestHeader("Content-Type", "application/json;charset=UTF-8")
         xmlHttp.send( JSON.stringify(data) );
+        if (xmlHttp.status < 200 || xmlHttp.status >= 300) {
+            throw new Error("HTTP " + xmlHttp.status);
+        }
         return JSON.parse(xmlHttp.responseText)
     }
 }
 
-
-class RoomInfo{
-    constructor(name, working_days, sunday, departure) {
-        this.name = name;
-        this.working_days = working_days;
-        this.sunday = sunday;
-        this.departure = departure
-    }
-
-    update_name(event){
-        this.name = event.target.value
-    }
-
-    render(){
-        let container = document.createElement('div');
-        container.header = 'Room temperature info.';
-
-        let name_container = document.createElement('div');
-        let name_label = document.createElement('label');
-        name_label.innerHTML = "Комната:";
-        let name = document.createElement('input');
-        name.value = this.name;
-        name.style.margin = "10px 10px";
-        name.addEventListener('change', this.update_name.bind(this))
-        name_label.appendChild(name)
-        name_container.appendChild(name_label)
-        container.appendChild(name_container);
-
-        let timetable = document.createElement('div');
-
-        let work_container = document.createElement('div');
-        work_container.style.margin = "10px";
-        work_container.style.display = "inline-block";
-        work_container.style.width = "45%";
-        let work_day_label = document.createElement('label');
-        work_day_label.innerHTML = "Рабочие дни:";
-        let working_days = this.working_days.render();
-        work_day_label.appendChild(working_days);
-        work_container.appendChild(work_day_label);
-        timetable.appendChild(work_container);
-
-        let sunday_container = document.createElement('div');
-        sunday_container.style.margin = "10px";
-        sunday_container.style.display = "inline-block";
-        sunday_container.style.width = "45%";
-
-        let sunday_label = document.createElement('label');
-        sunday_label.innerHTML = 'Выходные дни:';
-        let sunday = this.sunday.render();
-        sunday_label.appendChild(sunday);
-        sunday_container.appendChild(sunday_label);
-        timetable.appendChild(sunday_container);
-
-        container.appendChild(timetable)
-
-        let departure = this.departure.render();
-        departure.style.margin = "10px 10px";
-        container.appendChild(departure);
-        return container;
-    }
+function element(tag, text) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    return node;
 }
 
-function room_info_from_json_data(room_data){
-    return new RoomInfo(
-      room_data.name,
-      new DayTemperatureSet(room_data.working_days.time, room_data.working_days.temperature),
-      new DayTemperatureSet(room_data.sunday.time, room_data.sunday.temperature),
-      new Temperature(room_data.departure.temperature)
-  )
+function labelledInput(caption, input) {
+    const label = element('label', caption);
+    label.append(input);
+    return label;
 }
 
-class DayTemperatureSet{
-    constructor(time, temperature) {
-        this.time = time;
-        this.temperature = temperature;
+function temperatureControl(value, caption, onChange) {
+    const control = element('div');
+    control.className = 'temperature-control';
+    const slider = element('input');
+    slider.type = 'range';
+    slider.min = '15';
+    slider.max = '35';
+    slider.step = '0.5';
+    slider.value = value;
+    slider.setAttribute('aria-label', caption);
+    const output = element('output');
+
+    function stepButton(symbol, description, step) {
+        const button = element('button', symbol);
+        button.type = 'button';
+        button.setAttribute('aria-label', description + ' — ' + caption);
+        button.addEventListener('click', () => {
+            if (value < Number(slider.min)) slider.value = slider.min;
+            else if (value > Number(slider.max)) slider.value = slider.max;
+            else if (step > 0) slider.stepUp();
+            else slider.stepDown();
+            slider.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        return button;
     }
 
-    get index_title(){
-        return [
-            'Утро', 'День', 'Вечер', 'Ночь'
-        ]
+    const minus = stepButton('−', 'Уменьшить температуру', -1);
+    const plus = stepButton('+', 'Увеличить температуру', 1);
+    function display(number) {
+        output.value = number.toLocaleString('ru-RU') + ' °C';
+        minus.disabled = number <= Number(slider.min);
+        plus.disabled = number >= Number(slider.max);
     }
+    slider.addEventListener('input', () => {
+        value = slider.valueAsNumber;
+        display(value);
+        onChange(value);
+    });
+    display(Number(value));
+    control.append(minus, slider, plus, output);
+    return control;
+}
 
-    time_change(event){
-        console.log(event);
-        this.time[event.target.id] = event.target.value;
-    }
-
-    temperature_change(event){
-        console.log(event);
-        this.temperature[event.target.id] = event.target.value
-        let output = event.target.parentElement.getElementsByClassName('output');
-        output[0].innerHTML = event.target.value;
-    }
-
-    render(){
-        let container = document.createElement('div');
-        let time = this.render_list(this.time, "Время:", this.time_change.bind(this));
-        container.appendChild(time);
-        let temperature = this.render_list(this.temperature, "Температура:", this.temperature_change.bind(this))
-        container.appendChild(temperature);
-
-        return container
-    }
-
-    render_list(data, label_text, func){
-        let label = document.createElement('label');
-        label.innerHTML = label_text;
-        let list = document.createElement('ol');
-        list.style.marker = 'none'
-        let index_title = this.index_title;
-        for (let index in data){
-            let el = document.createElement('li');
-
-            let title = document.createElement('label');
-            title.innerHTML = index_title[index]
-            el.appendChild(title);
-
-            let input = document.createElement('input');
-            input.value = data[index];
-            input.id = index;
-            input.addEventListener('change', func);
-            input.style.width = "60%"
-            input.style.position = 'right';
-            el.appendChild(input);
-
-            if (Number(data[index]) === data[index] ){
-                input.type = 'range';
-                input.min = "15";
-                input.max = "35";
-                input.step = "0.5";
-                let input_value = document.createElement('output');
-                input_value.innerHTML = data[index];
-                input_value.style.margin = '1px';
-                input_value.className = 'output';
-                el.appendChild(input_value);
-            }
-
-            list.appendChild(el);
+function scheduleSection(title, schedule) {
+    const section = element('fieldset');
+    section.append(element('legend', title));
+    const periods = ['Утро', 'День', 'Вечер', 'Ночь'];
+    periods.forEach((period, index) => {
+        const row = element('div');
+        row.className = 'period';
+        const time = element('input');
+        time.type = 'time';
+        time.step = 'any';
+        time.value = schedule.time[index];
+        // Keep older free-form values editable until the user replaces them.
+        if (!time.value && schedule.time[index]) {
+            time.type = 'text';
+            time.value = schedule.time[index];
         }
-        label.appendChild(list);
-        return label
-    }
-
+        time.required = true;
+        time.addEventListener('input', () => { schedule.time[index] = time.value; });
+        row.append(labelledInput(period, time), temperatureControl(
+            schedule.temperature[index], title + ', ' + period,
+            value => { schedule.temperature[index] = value; }
+        ));
+        section.append(row);
+    });
+    return section;
 }
 
-class Temperature{
-    constructor(temperature) {
-        this.temperature = temperature;
+const cardStyle = `
+    form { padding: 0 16px 16px; display: grid; gap: 16px; }
+    .fields, .schedule { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+    fieldset { margin: 0; min-width: 0; padding: 12px; border: 1px solid var(--divider-color, #ccc); border-radius: 12px; }
+    legend { padding: 0 6px; font-weight: 600; }
+    label { display: grid; gap: 4px; }
+    input, select, button { font: inherit; color: inherit; }
+    input:not([type=range]), select, button { box-sizing: border-box; min-width: 0; min-height: 36px; border: 1px solid var(--divider-color, #bbb); border-radius: 8px; padding: 4px 8px; background: var(--card-background-color, white); }
+    button { cursor: pointer; }
+    button:disabled { opacity: .45; cursor: default; }
+    .period + .period { border-top: 1px solid var(--divider-color, #ddd); margin-top: 10px; padding-top: 10px; }
+    .period label { display: flex; align-items: center; justify-content: space-between; }
+    .temperature-control { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px auto; align-items: center; gap: 6px; margin-top: 6px; }
+    input[type=range] { width: 100%; margin: 0; accent-color: var(--primary-color); }
+    output { min-width: 6ch; text-align: end; font-variant-numeric: tabular-nums; }
+    .actions { display: flex; gap: 12px; align-items: center; }
+    button[type=submit] { background: var(--primary-color, #036b94); color: var(--text-primary-color, white); padding: 6px 16px; }
+`;
+
+class TemperatureCard extends HTMLElement {
+    setConfig(config) {
+        if (!config.config) throw new Error('Укажите настройки карточки');
+        this.config = config;
     }
 
-    render() {
-        let container = document.createElement('div');
-        let label = document.createElement('label');
-        label.innerHTML = "Температура при отъезде:";
-        let temperature = document.createElement('input');
-        temperature.value = this.temperature
-        temperature.addEventListener('change', this.change_temperature.bind(this))
-        temperature.style.width = "60%";
-        temperature.style.margin = "10px 10px";
-        label.appendChild(temperature);
-        container.appendChild(label);
-        return container
+    set hass(hass) {
+        if (this.shadowRoot) return;
+        this.api = new TemperatureAPI(this.config.config.api_host);
+        const card = element('ha-card');
+        card.header = 'Настройки расписания температуры';
+        const form = element('form');
+        const rooms = element('select');
+        for (const room of this.api.get_rooms()) rooms.add(new Option(room, room));
+        const name = element('input');
+        name.addEventListener('input', () => { this.room.name = name.value; });
+        const fields = element('div');
+        fields.className = 'fields';
+        fields.append(labelledInput('Помещение', rooms), labelledInput('Название комнаты', name));
+        const schedule = element('div');
+        schedule.className = 'schedule';
+        const departure = element('fieldset');
+        const actions = element('div');
+        actions.className = 'actions';
+        const save = element('button', 'Сохранить');
+        save.type = 'submit';
+        const status = element('span');
+        status.setAttribute('role', 'status');
+        actions.append(save, status);
+        const loadRoom = () => {
+            status.textContent = '';
+            this.room = this.api.get_room_info(rooms.value);
+            name.value = this.room.name;
+            schedule.replaceChildren(scheduleSection('Рабочие дни', this.room.working_days),
+                scheduleSection('Выходные дни', this.room.sunday));
+            departure.replaceChildren(element('legend', 'Отъезд'));
+            const temperature = element('input');
+            temperature.type = 'number';
+            temperature.step = 'any';
+            temperature.required = true;
+            temperature.value = this.room.departure.temperature;
+            temperature.addEventListener('input', () => {
+                this.room.departure.temperature = temperature.valueAsNumber;
+            });
+            const dates = element('div');
+            dates.className = 'fields';
+            const start = element('input');
+            const end = element('input');
+            start.type = end.type = 'date';
+            start.value = this.room.departure.start_date || '';
+            end.value = this.room.departure.end_date || '';
+            const updateDates = () => {
+                start.max = end.value;
+                end.min = start.value;
+                this.room.departure.start_date = start.value || null;
+                this.room.departure.end_date = end.value || null;
+            };
+            updateDates();
+            dates.addEventListener('input', updateDates);
+            dates.append(labelledInput('Дата выезда', start), labelledInput('Дата возвращения', end));
+            departure.append(labelledInput('Температура при отъезде, °C', temperature), dates);
+        };
+        rooms.addEventListener('change', loadRoom);
+        form.addEventListener('input', () => { status.textContent = ''; });
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            try {
+                const saved = this.api.update_room_info(rooms.value, this.room);
+                for (const key of ['start_date', 'end_date']) {
+                    if (this.room.departure[key] && saved.departure[key] !== this.room.departure[key]) {
+                        throw new Error('обновите Temperature store для сохранения дат');
+                    }
+                }
+                status.textContent = 'Сохранено';
+            } catch (error) {
+                status.textContent = 'Ошибка сохранения: ' + error.message;
+            }
+        });
+        if (rooms.options.length) {
+            loadRoom();
+            form.append(fields, schedule, departure, actions);
+        } else {
+            form.append(element('p', 'Нет помещений для настройки'));
+        }
+        card.append(form);
+        this.attachShadow({ mode: 'open' }).append(element('style', cardStyle), card);
     }
 
-    change_temperature(event){
-        this.temperature = event.target.value;
+    getCardSize() {
+        return 12;
     }
 }
 
-  customElements.define('lovelace-temperature-card', ContentCardExample);
+customElements.define('lovelace-temperature-card', TemperatureCard);

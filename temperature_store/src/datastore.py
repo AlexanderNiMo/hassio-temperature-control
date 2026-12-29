@@ -4,6 +4,7 @@ import typing
 from typing import Optional
 import json
 from collections import UserDict
+from fastapi.encoders import jsonable_encoder
 
 from model import RoomThempSet
 
@@ -41,6 +42,7 @@ class FileStore:
 
     def _read_file_data(self) -> typing.Dict[str, typing.Dict[str, str]]:
         if not os.path.exists(self._file_path):
+            os.makedirs(os.path.dirname(os.path.abspath(self._file_path)), exist_ok=True)
             with open(self._file_path, r'w') as f:
                 json.dump({}, f)
             return {}
@@ -50,7 +52,7 @@ class FileStore:
     def update_data(self, room: str, room_data: RoomThempSet):
         with threading.Lock():
             with open(self._file_path, r'w') as f:
-                json.dump({k: v.dict() for k, v in self.data.items()}, f, indent=2)
+                json.dump(jsonable_encoder(dict(self.data)), f, indent=2)
 
     def get_room_info(self, room: str):
         try:
